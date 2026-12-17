@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>condense50</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>condense50</h1>
+  <form id="go">
+    <label for="url" class="sr">Article URL</label>
+    <input id="url" type="url" placeholder="Paste an article URL" required>
+    <button>Make slides</button>
+  </form>
+  <p id="status" role="status"></p>
+</header>
+
+<main id="work" hidden>
+  <section class="panel">
+    <h2>Details <small>(edit anything that came out wrong)</small></h2>
+    <label>Title <textarea id="title" rows="2"></textarea></label>
+    <label>Author <input id="author"></label>
+    <label>Site name <input id="site"></label>
+    <label>Quote attribution <input id="attrib"></label>
+    <div class="colors">
+      <label>Background <input id="bg" type="color"></label>
+      <label>Text <input id="fg" type="color"></label>
+      <label>Accent <input id="accent" type="color"></label>
+    </div>
+    <p id="fontinfo" class="muted"></p>
+
+    <h2>Quote</h2>
+    <label>Selected quote <textarea id="quote" rows="4" placeholder="Pick one below, then trim it"></textarea></label>
+    <p id="quotewarn" class="warn"></p>
+    <ol id="candidates"></ol>
+  </section>
+
+  <section id="previews">
+    <h2>Headline</h2>
+    <div class="grid" data-kind="headline"></div>
+    <h2>Quote</h2>
+    <div class="grid" data-kind="quote"></div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
