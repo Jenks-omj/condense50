@@ -22,10 +22,12 @@ function extractMeta(doc, base) {
   const ldAuthor = [].concat(art?.author || []).map(a => typeof a === 'string' ? a : a?.name).filter(Boolean);
   const bylineEl = doc.querySelector('[rel="author"], [class*="byline"] a, [class*="author-name"], [class*="byline"]');
   const author = ldAuthor.join(' and ') || m('meta[name="author"]') || m('meta[property="article:author"]') || clean(bylineEl?.textContent);
+  const site = clean(m('meta[property="og:site_name"]') || art?.publisher?.name || new URL(base).hostname.replace(/^www\./, ''));
+  const title = clean(art?.headline || m('meta[property="og:title"]') || doc.querySelector('h1')?.textContent || doc.title);
   return {
-    title: clean(art?.headline || m('meta[property="og:title"]') || doc.querySelector('h1')?.textContent || doc.title),
+    title: title.match(new RegExp(`^(.*\\S)\\s+[-|–—:]\\s*${site.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'))?.[1] || title, // "Headline - Site"
     author: clean(author).replace(/^by\s+/i, '').replace(/^https?:\/\/\S+$/, ''),
-    site: clean(m('meta[property="og:site_name"]') || art?.publisher?.name || new URL(base).hostname.replace(/^www\./, '')),
+    site,
   };
 }
 
@@ -291,7 +293,8 @@ async function selectPhoto(ui, url, btn) {
 // (The share image is often the lead photo again, resized or with a logo stamped on a corner.)
 async function loadPics(ui, images) {
   const S = ui.S;
-  const imgs = (await Promise.all(images.slice(0, 10).map(u => loadImage(u, ui.toSrc).catch(() => null)))).filter(Boolean);
+  const timeout = new Promise(r => setTimeout(r, 15000, null)); // a stuck photo shouldn't hold up the rest
+  const imgs = (await Promise.all(images.slice(0, 10).map(u => Promise.race([loadImage(u, ui.toSrc).catch(() => null), timeout])))).filter(Boolean);
   const picked = [], sigs = [];
   for (const img of imgs) {
     const s = signature(img);
