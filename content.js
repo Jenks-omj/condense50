@@ -15,6 +15,9 @@
   const meta = C50.extractMeta(document, location.href);
   const style = C50.styleFromDocument(document, meta.title);
   // The panel's canvases live in this page, so the site's own loaded fonts draw directly.
-  C50.loadLogo(document, location.href, u => u).then(logo => C50.show(ui, { doc: document, meta, style, logo, quote }));
+  // Images are fetched by the extension (background.js) so cross-site photos can be drawn and downloaded.
+  const toSrc = url => chrome.runtime.sendMessage({ fetchImage: url }).catch(() => null);
+  const images = C50.extractImages(document, location.href, meta.author);
+  C50.loadLogo(document, location.href, toSrc).then(logo => C50.show(ui, { doc: document, meta, style, logo, quote, images, toSrc }));
   ui.$('close').focus();
 })();

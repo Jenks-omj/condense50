@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 V=$(node -p "require('./manifest.json').version")
 rm -rf build && mkdir -p build/condense50
-cp manifest.json background.js content.js core.js build/condense50/
+cp manifest.json background.js content.js core.js build/condense50/ && mkdir build/condense50/icons && cp icons/*.png build/condense50/icons/
 (cd build && zip -qr condense50-extension.zip condense50)
 gh release create "v$V" build/condense50-extension.zip --title "condense50 v$V" --notes "**Install:** download condense50-extension.zip below, then follow the steps at https://github.com/Jenks-omj/condense50#install-the-chrome-extension
 

@@ -5,6 +5,14 @@ Paste an article URL, get minimal "over the shoulder" slide images styled like t
 - **Headline card**: title + author
 - **Quote card**: a quote you pick from the article, with attribution
 
+When the article has photos, you also get:
+
+- **Hero image**: the photo full-bleed with the title on top, in three styles (dark fade, darkened, color band)
+- **Headline + photo** and **Quote + photo**: photo on one side, text on the other
+- **Headline + photo collage**: two or three of the article's photos combined
+
+Pick the photo from the thumbnails, or click **↻ Different photo** on any set to try another.
+
 Each comes in 16:9 and 1:1, as a filled slide or a card on a transparent background (PNG).
 
 ## Install the Chrome extension
@@ -36,7 +44,7 @@ Needs Node.js (nodejs.org). No other dependencies. Without the app: `node server
 
 ## Publishing a new extension version
 
-Bump `version` in `manifest.json`, commit and push, then run `./release.sh`. It zips the extension files and publishes a GitHub release; the download link above always points to the newest one.
+Bump `version` in `manifest.json`, commit and push, then run `./release.sh`. To change the icon, edit `icons/make-icons.html` and open it in Chrome (it prints the PNGs as base64). It zips the extension files and publishes a GitHub release; the download link above always points to the newest one.
 
 ## Notes
 

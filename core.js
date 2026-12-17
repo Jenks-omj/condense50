@@ -52,6 +52,37 @@ function candidates(paras, doc) {
   return out.slice(0, 80);
 }
 
+// Article photos: the share image first, then large images in the article body.
+function extractImages(doc, base, author = '') {
+  const urls = [];
+  const add = u => {
+    try { u = new URL(u, base).href; } catch { return; }
+    if (/^https?:/.test(u) && !/\.svg(\?|$)|logo|avatar|icon|sprite|pixel/i.test(u) && !urls.includes(u)) urls.push(u);
+  };
+  const largest = el => {
+    const ss = el.getAttribute('srcset') || el.getAttribute('data-srcset');
+    if (ss) {
+      const c = ss.split(/,\s+/).map(s => s.trim().split(/\s+/)).map(([u, d]) => [u, parseFloat(d) || 0]).sort((a, b) => b[1] - a[1]);
+      if (c[0]?.[0]) return c[0][0];
+    }
+    return el.getAttribute('data-src') || el.getAttribute('src');
+  };
+  const root = doc.querySelector('article') || doc.querySelector('main') || doc.body;
+  for (const img of root.querySelectorAll('img')) {
+    const w = img.naturalWidth || parseInt(img.getAttribute('width')) || 0;
+    if (w && w < 300) continue; // icons, ad pixels
+    if (img.closest('[class*="byline"], [class*="author"], [class*="contributor"], [class*="avatar"]')) continue; // headshots
+    if (author && clean(img.alt) && author.includes(clean(img.alt))) continue; // headshot labelled with the writer's name
+    const u = largest(img) || largest(img.closest('picture')?.querySelector('source') || img);
+    const qw = u && new URL(u, base).searchParams.get('width');
+    if (u && !(qw && +qw < 300)) add(u); // ?width=180 means a thumbnail
+  }
+  // The share image last: it's often the lead photo again, sometimes with the site's logo burned in.
+  const og = doc.querySelector('meta[property="og:image"], meta[name="twitter:image"]')?.getAttribute('content');
+  if (og) add(og);
+  return urls.slice(0, 12);
+}
+
 // Fonts and colors from a rendered document (the live page, or the app's hidden copy of it).
 function styleFromDocument(doc, title) {
   const win = doc.defaultView;
@@ -78,17 +109,22 @@ function styleFromDocument(doc, title) {
   return { head: font(hs), body: font(bs), bg, fg, accent };
 }
 
-// toSrc turns an icon URL into something an <img> may load without tainting the canvas.
+// toSrc turns an image URL into something an <img> may load without tainting the canvas (may be async).
+async function loadImage(url, toSrc) {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.src = (await toSrc(url)) || url;
+  await img.decode();
+  return img;
+}
+
 async function loadLogo(doc, base, toSrc) {
   const links = [...doc.querySelectorAll('link[rel~="apple-touch-icon"], link[rel~="icon"]')];
   const size = l => parseInt(l.getAttribute('sizes')) || (/svg/.test(l.getAttribute('type') || l.getAttribute('href')) ? 512 : 16);
   const hrefs = links.sort((a, b) => size(b) - size(a)).map(l => l.getAttribute('href')).concat('/favicon.ico');
   for (const h of hrefs) {
     try {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.src = toSrc(new URL(h, base).href);
-      await img.decode();
+      const img = await loadImage(new URL(h, base).href, toSrc);
       if (img.naturalWidth >= 16) return img;
     } catch {}
   }
@@ -122,6 +158,13 @@ figure { margin: 0; background: #fff; padding: 10px; border-radius: 8px; border:
 figure canvas { width: 100%; height: auto; display: block; background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 20px 20px; }
 figcaption { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 13px; }
 figcaption button { padding: 6px 10px; font-size: 13px; }
+.photos { display: flex; flex-wrap: wrap; gap: 6px; }
+.photos button { padding: 0; width: 90px; height: 62px; background: #fff; color: #1a1a1a; font-size: 12px; border: 3px solid transparent; border-radius: 6px; overflow: hidden; }
+.photos button[aria-pressed="true"] { border-color: #2a6df4; }
+.photos button:disabled { opacity: 0.3; cursor: not-allowed; }
+.photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+h2 .again { margin-left: 10px; padding: 4px 10px; font-size: 12px; font-weight: 600; background: #fff; color: #1a1a1a; border: 1px solid #bbb; }
+h2 .again:hover { background: #e8eefc; }
 [hidden] { display: none !important; }
 @media (max-width: 900px) { .c50 { grid-template-columns: 1fr; } }
 `;
@@ -140,6 +183,8 @@ const PANEL_HTML = `
     <label>Accent <input id="accent" type="color"></label>
   </div>
   <p id="fontinfo" class="muted"></p>
+  <h2>Photo <small>(for the photo versions)</small></h2>
+  <div id="photos" class="photos" role="group" aria-label="Article photos"></div>
   <h2>Quote</h2>
   <label>Selected quote <textarea id="quote" rows="4" placeholder="Pick one below, then trim it"></textarea></label>
   <p id="quotewarn" class="warn"></p>
@@ -148,8 +193,20 @@ const PANEL_HTML = `
 <section>
   <h2>Headline</h2>
   <div class="grid" data-kind="headline"></div>
+  <h2 class="ph">Hero image · fade <button class="again" title="Swap in a different photo from the article">↻ Different photo</button></h2>
+  <div class="grid ph" data-kind="headline" data-hero="fade"></div>
+  <h2 class="ph">Hero image · darkened <button class="again" title="Swap in a different photo from the article">↻ Different photo</button></h2>
+  <div class="grid ph" data-kind="headline" data-hero="scrim"></div>
+  <h2 class="ph">Hero image · band <button class="again" title="Swap in a different photo from the article">↻ Different photo</button></h2>
+  <div class="grid ph" data-kind="headline" data-hero="band"></div>
+  <h2 class="ph">Headline + photo <button class="again" title="Swap in a different photo from the article">↻ Different photo</button></h2>
+  <div class="grid ph" data-kind="headline" data-photo></div>
+  <h2 class="pc">Headline + photo collage <button class="again" title="Swap in a different photo from the article">↻ Different photo</button></h2>
+  <div class="grid pc" data-kind="headline" data-collage></div>
   <h2>Quote</h2>
   <div class="grid" data-kind="quote"></div>
+  <h2 class="ph">Quote + photo <button class="again" title="Swap in a different photo from the article">↻ Different photo</button></h2>
+  <div class="grid ph" data-kind="quote" data-photo></div>
 </section>`;
 
 // Builds the panel inside host's shadow root (keeps page CSS out). onClose shows a Close button (extension).
@@ -169,9 +226,30 @@ function mount(host, { overlay = false, onClose } = {}) {
 }
 
 // meta: {title, author, site}; style: from styleFromDocument; quote: optional starting quote.
-function show(ui, { doc, meta, style, logo, fontNote, quote = '' }) {
+// images: photo URLs; toSrc loads one for drawing (see loadImage); thumbSrc gives a URL just for the thumbnail.
+function show(ui, { doc, meta, style, logo, fontNote, quote = '', images = [], toSrc = u => u, thumbSrc = u => u }) {
   const $ = ui.$;
-  ui.S = { style, logo, slug: slugify(meta.title) };
+  ui.S = { style, logo, slug: slugify(meta.title), photo: null };
+  ui.toSrc = toSrc;
+  const thumbs = images.map(url => {
+    const b = document.createElement('button');
+    const img = document.createElement('img');
+    img.src = thumbSrc(url); img.alt = ''; img.onerror = () => b.remove();
+    b.append(img);
+    b.setAttribute('aria-label', 'Use this photo');
+    b.onclick = () => selectPhoto(ui, url, b);
+    return b;
+  });
+  const none = document.createElement('button');
+  none.textContent = 'No photo';
+  none.onclick = () => selectPhoto(ui, null, none);
+  $('photos').replaceChildren(...thumbs, none);
+  selectPhoto(ui, images[0] || null, thumbs[0] || none);
+  loadPics(ui, images);
+  ui.shadow.querySelectorAll('h2 .again').forEach(b => {
+    const grid = b.parentElement.nextElementSibling;
+    b.onclick = () => { grid.dataset.offset = (+grid.dataset.offset || 0) + 1; render(ui); };
+  });
   $('title').value = meta.title;
   $('author').value = meta.author;
   $('site').value = meta.site;
@@ -195,16 +273,72 @@ function show(ui, { doc, meta, style, logo, fontNote, quote = '' }) {
   return { paragraphs: paras.length };
 }
 
+async function selectPhoto(ui, url, btn) {
+  ui.shadow.querySelectorAll('#photos button').forEach(b => b.setAttribute('aria-pressed', b === btn));
+  ui.photoUrl = url;
+  let img = null;
+  if (url) {
+    try { img = await loadImage(url, ui.toSrc); }
+    catch { btn.disabled = true; btn.title = 'This site doesn’t allow this photo to be reused'; }
+  }
+  if (ui.photoUrl !== url) return; // a different photo was picked meanwhile
+  ui.S.photo = img;
+  ui.shadow.querySelectorAll('.grid').forEach(g => { delete g.dataset.offset; });
+  render(ui);
+}
+
+// All usable, different-looking photos: for the collage and the "Different photo" buttons.
+// (The share image is often the lead photo again, resized or with a logo stamped on a corner.)
+async function loadPics(ui, images) {
+  const S = ui.S;
+  const imgs = (await Promise.all(images.slice(0, 10).map(u => loadImage(u, ui.toSrc).catch(() => null)))).filter(Boolean);
+  const picked = [], sigs = [];
+  for (const img of imgs) {
+    const s = signature(img);
+    // same photo if at most a quarter of the 8x8 cells differ noticeably
+    if (sigs.some(t => t.filter((v, i) => Math.abs(v - s[i]) > 30).length <= 16)) continue;
+    picked.push(img); sigs.push(s);
+  }
+  if (ui.S !== S) return; // a different article was loaded meanwhile
+  S.pics = picked;
+  render(ui);
+}
+
+// The photo(s) a section draws: the picked photo, moved along by that section's "Different photo" clicks.
+function gridPics(ui, grid) {
+  const { pics = [], photo } = ui.S, off = +grid.dataset.offset || 0;
+  if (grid.hasAttribute('data-collage')) return pics.length < 2 ? [] : pics.map((_, i) => pics[(i + off) % pics.length]).slice(0, 3);
+  if (!grid.hasAttribute('data-photo') && !grid.dataset.hero) return [];
+  if (!photo) return [];
+  if (!off || !pics.length) return [photo];
+  return [pics[(Math.max(0, pics.indexOf(photo)) + off) % pics.length]];
+}
+
+// 8x8 grayscale thumbnail, to spot the same photo at different sizes.
+function signature(img) {
+  const c = document.createElement('canvas'); c.width = c.height = 8;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, 0, 0, 8, 8);
+  const d = x.getImageData(0, 0, 8, 8).data, out = [];
+  for (let i = 0; i < d.length; i += 4) out.push((d[i] + d[i + 1] + d[i + 2]) / 3);
+  return out;
+}
+
 // ---------- rendering ----------
 function render(ui) {
   if (!ui.S) return;
   const $ = ui.$;
   const words = clean($('quote').value).split(' ').filter(Boolean).length;
   $('quotewarn').textContent = words > 25 ? `${words} words. Over-the-shoulder quotes read best under ~25.` : '';
+  ui.shadow.querySelectorAll('.ph').forEach(e => { e.hidden = !ui.S.photo; });
+  ui.shadow.querySelectorAll('.pc').forEach(e => { e.hidden = !(ui.S.pics?.length >= 2); });
+  ui.shadow.querySelectorAll('h2 .again').forEach(b => { b.hidden = !(ui.S.pics?.length >= 2); });
   for (const grid of ui.shadow.querySelectorAll('.grid')) {
-    const kind = grid.dataset.kind;
-    if (!grid.children.length) grid.append(...SIZES.map(sz => figure(ui, kind, sz)));
-    for (const fig of grid.children) draw(ui, fig.querySelector('canvas'), kind, fig.sz);
+    const kind = grid.dataset.kind, photo = grid.hasAttribute('data-photo'), collage = grid.hasAttribute('data-collage'), hero = grid.dataset.hero;
+    if (!grid.children.length) grid.append(...SIZES.map(sz => figure(ui, kind, { ...sz, photo, collage, hero })));
+    if (grid.hidden) continue;
+    const pics = gridPics(ui, grid);
+    for (const fig of grid.children) draw(ui, fig.querySelector('canvas'), kind, fig.sz, pics);
   }
 }
 
@@ -223,7 +357,7 @@ function figure(ui, kind, sz) {
   btn.onclick = () => c.toBlob(b => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(b);
-    a.download = `${ui.S.slug}-${kind}-${sz.ratio}-${sz.mode}.png`;
+    a.download = `${ui.S.slug}-${kind}${sz.hero ? '-hero-' + sz.hero : sz.photo ? '-photo' : sz.collage ? '-collage' : ''}-${sz.ratio}-${sz.mode}.png`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
@@ -232,12 +366,12 @@ function figure(ui, kind, sz) {
   return fig;
 }
 
-function draw(ui, canvas, kind, { W, H, mode }) {
+function draw(ui, canvas, kind, { W, H, mode, hero }, pics) {
   const $ = ui.$, S = ui.S;
   const ctx = canvas.getContext('2d');
-  const st = S.style, bg = $('bg').value, fg = $('fg').value, accent = $('accent').value;
-  ctx.clearRect(0, 0, W, H);
-  ctx.letterSpacing = '0px';
+  const st = S.style, bg = $('bg').value, accent = $('accent').value;
+  let fg = $('fg').value;
+  ctx.reset(); // clears pixels and leftover shadow/alignment state
 
   let box = { x: 0, y: 0, w: W, h: H };
   if (mode === 'card') {
@@ -250,32 +384,74 @@ function draw(ui, canvas, kind, { W, H, mode }) {
   } else { ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H); }
 
   const u = Math.min(box.w, box.h * 16 / 9) / 100; // layout unit
-  const pad = u * 7;
-  const x = box.x + pad, w = box.w - pad * 2;
-  let y = box.y + pad;
+  const clipToBox = () => { ctx.beginPath(); ctx.roundRect(box.x, box.y, box.w, box.h, mode === 'card' ? box.w * 0.018 : 0); ctx.clip(); };
+  let tb = box, pad = u * 7, center = false, shadow = false, compact = false, headerOnPhoto = false;
+  if (hero && pics.length) {
+    // Hero versions: the photo fills everything and the title sits on top of it.
+    ctx.save(); clipToBox();
+    drawCover(ctx, pics[0], box);
+    if (hero === 'fade') { // dark fade at the bottom, title bottom-left
+      const g = ctx.createLinearGradient(0, box.y + box.h * 0.25, 0, box.y + box.h);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.88)');
+      ctx.fillStyle = g; ctx.fillRect(box.x, box.y, box.w, box.h);
+      tb = { ...box, y: box.y + box.h * 0.3, h: box.h * 0.7 };
+      fg = '#ffffff'; shadow = true; compact = true; pad = u * 5;
+    } else if (hero === 'scrim') { // whole photo darkened, title centered
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(box.x, box.y, box.w, box.h);
+      fg = '#ffffff'; shadow = true; center = true;
+    } else { // band: a strip in the site's colors across the bottom
+      const bh = box.h * (box.w > box.h ? 0.44 : 0.5);
+      tb = { ...box, y: box.y + box.h - bh, h: bh };
+      ctx.fillStyle = bg; ctx.fillRect(tb.x, tb.y, tb.w, tb.h);
+      ctx.fillStyle = accent; ctx.fillRect(tb.x, tb.y, tb.w, u * 0.8);
+      compact = true; headerOnPhoto = true; pad = u * 4.5;
+    }
+    ctx.restore();
+  } else if (pics.length) {
+    // Photo versions: photo(s) fill the left half (16:9) or top half (1:1); text goes in the rest.
+    const wide = box.w > box.h;
+    const pr = wide ? { ...box, w: box.w / 2 } : { ...box, h: box.h / 2 };
+    ctx.save(); clipToBox();
+    tiles(pr, pics.length, u * 0.6).forEach((t, i) => drawCover(ctx, pics[i], t));
+    ctx.restore();
+    tb = wide ? { ...box, x: box.x + pr.w, w: box.w - pr.w } : { ...box, y: box.y + pr.h, h: box.h - pr.h };
+    pad = u * 5;
+  }
 
-  // Header: logo + site name
-  const hs = u * 2.6;
-  if (S.logo) { ctx.drawImage(S.logo, x, y, hs * 1.6, hs * 1.6); }
-  ctx.fillStyle = fg; ctx.textBaseline = 'middle';
+  const x0 = tb.x + pad, w = tb.w - pad * 2, cx = tb.x + tb.w / 2, X = center ? cx : x0;
+  if (shadow) { ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = u * 1.2; }
+  let y = tb.y + pad;
+
+  // Header: logo + site name (on the photo, in white, for the band version)
+  const hs = u * 2.6, site = $('site').value.toUpperCase();
   ctx.font = fontStr(st.head, hs, 700);
   ctx.letterSpacing = `${hs * 0.08}px`;
-  ctx.fillText($('site').value.toUpperCase(), S.logo ? x + hs * 2.3 : x, y + hs * 0.8, w);
+  const logoW = S.logo ? hs * 2.3 : 0;
+  const hx = center ? cx - (logoW + Math.min(ctx.measureText(site).width, w - logoW)) / 2 : headerOnPhoto ? box.x + pad : x0;
+  const hy = headerOnPhoto ? box.y + pad : y;
+  if (headerOnPhoto) { ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = u * 1.2; }
+  if (S.logo) ctx.drawImage(S.logo, hx, hy, hs * 1.6, hs * 1.6);
+  ctx.fillStyle = headerOnPhoto ? '#ffffff' : fg; ctx.textBaseline = 'middle';
+  ctx.fillText(site, hx + logoW, hy + hs * 0.8, w - logoW);
+  if (headerOnPhoto) ctx.restore();
   ctx.letterSpacing = '0px';
-  y += hs * 2.6;
-  ctx.fillStyle = accent; ctx.fillRect(x, y, u * 7, u * 0.5);
-  y += u * 4;
+  if (!headerOnPhoto) {
+    y += hs * (compact ? 2.1 : 2.6);
+    ctx.fillStyle = accent; ctx.fillRect(center ? cx - u * 3.5 : x0, y, u * 7, u * 0.5);
+    y += u * (compact ? 2.5 : 4);
+  }
 
   // Footer: byline
-  const fs = u * 2.8, footY = box.y + box.h - pad;
+  ctx.textAlign = center ? 'center' : 'left';
+  const fs = u * 2.8, footY = tb.y + tb.h - pad;
   const byline = kind === 'headline' ? ($('author').value ? `By ${$('author').value}` : '') : ($('attrib').value ? `— ${$('attrib').value}` : '');
   ctx.font = fontStr(st.body, fs); ctx.fillStyle = fg; ctx.textBaseline = 'alphabetic';
-  ctx.fillText(byline, x, footY, w);
+  ctx.fillText(byline, X, footY, w);
 
   // Main text, sized to fill the space between header and footer
   let text = clean(kind === 'headline' ? $('title').value : $('quote').value);
   if (kind === 'quote') {
-    if (!text) { ctx.font = fontStr(st.body, fs); ctx.globalAlpha = 0.5; ctx.fillText('Pick a quote on the left', x, y + fs * 2); ctx.globalAlpha = 1; return; }
+    if (!text) { ctx.font = fontStr(st.body, fs); ctx.globalAlpha = 0.5; ctx.fillText('Pick a quote on the left', X, y + fs * 2); ctx.globalAlpha = 1; return; }
     text = `“${text}”`;
   }
   if (st.head.upper) text = text.toUpperCase();
@@ -283,8 +459,25 @@ function draw(ui, canvas, kind, { W, H, mode }) {
   const fit = fitText(ctx, text, st.head, w, maxH, u * (kind === 'headline' ? 8 : 6.5), u * 2);
   ctx.fillStyle = fg; ctx.textBaseline = 'top';
   ctx.font = fontStr(st.head, fit.size);
-  let ty = top + (maxH - fit.lines.length * fit.lh) / 2;
-  for (const line of fit.lines) { ctx.fillText(line, x, ty); ty += fit.lh; }
+  // Hero fade and band sit the title low, next to the byline; the rest center it in the space.
+  let ty = top + (maxH - fit.lines.length * fit.lh) * (hero === 'fade' || hero === 'band' ? 1 : 0.5);
+  for (const line of fit.lines) { ctx.fillText(line, X, ty); ty += fit.lh; }
+}
+
+// Split rect r into n tiles (1–3) with gap g: halves along the long side, then the second half splits again.
+function tiles(r, n, g) {
+  if (n <= 1) return [r];
+  const tall = r.h > r.w, half = ((tall ? r.h : r.w) - g) / 2;
+  const a = tall ? { ...r, h: half } : { ...r, w: half };
+  const b = tall ? { ...r, y: r.y + half + g, h: half } : { ...r, x: r.x + half + g, w: half };
+  return n === 2 ? [a, b] : [a, ...tiles(b, 2, g)];
+}
+
+// Fill rect r with the image, cropped like CSS object-fit: cover, biased up so faces stay in frame.
+function drawCover(ctx, img, r) {
+  const s = Math.max(r.w / img.naturalWidth, r.h / img.naturalHeight);
+  const w = r.w / s, h = r.h / s;
+  ctx.drawImage(img, (img.naturalWidth - w) / 2, (img.naturalHeight - h) * 0.35, w, h, r.x, r.y, r.w, r.h);
 }
 
 function fontStr(f, size, weight) {
@@ -325,5 +518,5 @@ function toHex(c) {
   return '#' + [r, g, b].map(n => Math.round(n).toString(16).padStart(2, '0')).join('');
 }
 
-return { clean, unquote, extractMeta, extractParagraphs, styleFromDocument, loadLogo, mount, show };
+return { clean, unquote, extractMeta, extractParagraphs, extractImages, styleFromDocument, loadLogo, mount, show };
 })();

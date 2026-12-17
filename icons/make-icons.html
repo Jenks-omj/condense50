@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- Draws the extension icon. Regenerate: see README "Publishing a new extension version". -->
+<pre id="out"></pre>
+<script>
+function icon(S) {
+  const c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d');
+  x.scale(S / 128, S / 128);
+  const g = x.createLinearGradient(0, 0, 128, 128); // coral -> magenta -> violet tile
+  g.addColorStop(0, '#ff7a3d'); g.addColorStop(0.5, '#e8175d'); g.addColorStop(1, '#5a1fb0');
+  x.fillStyle = g; x.beginPath(); x.roundRect(4, 4, 120, 120, 30); x.fill();
+  const h = x.createRadialGradient(30, 20, 0, 30, 20, 90);
+  h.addColorStop(0, 'rgba(255,255,255,0.28)'); h.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = h; x.fill();
+  x.save(); x.translate(64, 68); x.rotate(-7 * Math.PI / 180); // tilted slide card
+  x.shadowColor = 'rgba(40,0,60,0.45)'; x.shadowBlur = 10; x.shadowOffsetY = 4;
+  x.fillStyle = '#fffaf2'; x.beginPath(); x.roundRect(-44, -30, 88, 60, 8); x.fill();
+  x.shadowColor = 'transparent';
+  x.fillStyle = '#1b1530'; x.font = 'bold 96px Georgia'; x.textAlign = 'center';
+  x.fillText('“', -6, 58); // big quote mark
+  x.fillStyle = '#e8175d'; x.beginPath(); x.roundRect(10, -12, 24, 6, 3); x.fill(); // headline bars
+  x.fillStyle = '#c9c2d6'; x.beginPath(); x.roundRect(10, 0, 24, 5, 2.5); x.fill();
+  x.beginPath(); x.roundRect(10, 11, 16, 5, 2.5); x.fill();
+  x.restore();
+  return c.toDataURL('image/png').split(',')[1];
+}
+document.fonts.load('bold 96px Georgia').then(() => {
+  document.getElementById('out').textContent = JSON.stringify(Object.fromEntries([16, 32, 48, 128].map(s => [s, icon(s)])));
+});
+</script>

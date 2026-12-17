@@ -24,7 +24,8 @@ async function analyze(url) {
   status('Reading the site’s fonts and colors…');
   const { style, fontNote } = await sniffStyle(doc, base, meta.title);
   const logo = await C50.loadLogo(doc, base, px);
-  const { paragraphs } = C50.show(ui, { doc, meta, style, logo, fontNote });
+  const images = C50.extractImages(doc, base, meta.author);
+  const { paragraphs } = C50.show(ui, { doc, meta, style, logo, fontNote, images, toSrc: px, thumbSrc: px });
   $('panel').hidden = false;
   if (!paragraphs) status('Got the headline, but no article text (paywall or app-rendered page?). Paste a quote in by hand, or use the Chrome extension.');
   else if (/just a moment|access denied|are you a robot|captcha/i.test(meta.title)) status('The site returned a bot-check page, not the article. Try the Chrome extension.');
