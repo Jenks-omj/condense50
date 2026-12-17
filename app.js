@@ -1,7 +1,5 @@
 // condense50: article URL -> headline + quote slide images, styled like the source site.
-// Locally, server.js proxies. Hosted (GitHub Pages), the Cloudflare Worker in worker.js does.
-const WORKER_URL = ''; // e.g. 'https://condense50-proxy.yourname.workers.dev/'
-const PROXY = location.hostname === 'localhost' ? '/proxy?url=' : WORKER_URL + '?url=';
+const PROXY = '/proxy?url='; // on GitHub Pages: point this at the Cloudflare Worker
 const px = u => new URL(PROXY + encodeURIComponent(u), location.href).href;
 const $ = id => document.getElementById(id);
 
@@ -22,7 +20,6 @@ $('go').addEventListener('submit', async e => {
 });
 
 async function analyze(url) {
-  if (location.hostname !== 'localhost' && !WORKER_URL) throw new Error('no proxy set up yet (WORKER_URL in app.js is empty)');
   status('Fetching article…');
   const r = await fetch(px(url));
   if (!r.ok) throw new Error(`site answered ${r.status} ${await r.text().catch(() => '')}`.slice(0, 200));

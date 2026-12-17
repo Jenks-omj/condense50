@@ -19,15 +19,5 @@ Then open http://localhost:8050. No dependencies; needs Node 18+.
 
 ## Notes
 
-- `server.js` serves the page and proxies article fetches (browsers can't fetch other sites directly).
+- `server.js` serves the page and proxies article fetches (browsers can't fetch other sites directly). For GitHub Pages, the proxy will move to a Cloudflare Worker and `PROXY` in `app.js` will point to it.
 - Some sites with bot protection (NYT, AP, NPR) refuse the proxy's requests.
-
-## Hosting on GitHub Pages
-
-GitHub Pages only serves files, so the article proxy runs as a free Cloudflare Worker (`worker.js`).
-
-1. In the Cloudflare dashboard: **Workers & Pages → Create → Create Worker**, name it (e.g. `condense50-proxy`), deploy, then **Edit code**, replace everything with `worker.js`, and deploy again.
-2. Copy the Worker's URL (like `https://condense50-proxy.<you>.workers.dev/`) into `WORKER_URL` at the top of `app.js`, then commit and push.
-3. In this repo: **Settings → Pages → Deploy from a branch → main / (root)**.
-
-If you host the page somewhere other than `jenks-omj.github.io`, add that origin to `ALLOWED_ORIGINS` in `worker.js`.
