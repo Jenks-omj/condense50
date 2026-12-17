@@ -1,7 +1,8 @@
 // condense50: article URL -> headline + quote slide images, styled like the source site.
-const PROXY = '/proxy?url='; // on GitHub Pages: point this at the Cloudflare Worker
+const PROXY = '/proxy?url=';
 const px = u => new URL(PROXY + encodeURIComponent(u), location.href).href;
 const $ = id => document.getElementById(id);
+setInterval(() => fetch('/ping').catch(() => {}), 60000); // keeps the local server alive while this tab is open
 
 const SIZES = [
   { ratio: '16x9', W: 1920, H: 1080, mode: 'filled' },

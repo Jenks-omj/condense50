@@ -1,0 +1,14 @@
+#!/bin/bash
+# Double-click launcher: start the local server if it isn't running, then open the page in the default browser.
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+cd "$(dirname "$0")/../../.." || exit 1
+URL=http://localhost:8050
+if ! curl -sf -o /dev/null "$URL/ping"; then
+  if ! command -v node >/dev/null; then
+    osascript -e 'display alert "condense50 needs Node.js" message "Install it from nodejs.org, then open condense50 again."'
+    exit 1
+  fi
+  nohup node server.js >/dev/null 2>&1 &
+  for i in $(seq 40); do curl -sf -o /dev/null "$URL/ping" && break; sleep 0.25; done
+fi
+open "$URL"

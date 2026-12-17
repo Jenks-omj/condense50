@@ -9,15 +9,13 @@ Each comes in 16:9 and 1:1, as a filled slide or a card on a transparent backgro
 
 ## Run
 
-```bash
-node server.js
-```
+Double-click **condense50.app** (Mac). It starts the tool in the background and opens it in your browser. Keep the app in this folder; you can drag it to the Dock for a shortcut. The background server quits on its own about 5 minutes after you close the tab.
 
-Then open http://localhost:8050. No dependencies; needs Node 18+.
+Needs Node.js (nodejs.org). No other dependencies. Without the app: `node server.js`, then open http://localhost:8050.
 
 `node test.js` runs the self-check.
 
 ## Notes
 
-- `server.js` serves the page and proxies article fetches (browsers can't fetch other sites directly). For GitHub Pages, the proxy will move to a Cloudflare Worker and `PROXY` in `app.js` will point to it.
+- `server.js` serves the page and fetches articles for it (browsers can't read other sites directly). It only listens on this computer.
 - Some sites with bot protection (NYT, AP, NPR) refuse the proxy's requests.

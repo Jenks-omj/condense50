@@ -48,8 +48,14 @@ async function proxy(target, res) {
   throw new Error('Too many redirects');
 }
 
+// The open page pings every minute; with no requests for 5 minutes (tab closed) the server quits on its own.
+let lastSeen = Date.now();
+const IDLE_MS = 5 * 60 * 1000;
+
 const server = http.createServer(async (req, res) => {
+  lastSeen = Date.now();
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/ping') { res.writeHead(204); return res.end(); }
   if (url.pathname === '/proxy') {
     try { await proxy(url.searchParams.get('url'), res); }
     catch (e) { res.writeHead(400, { 'Access-Control-Allow-Origin': '*' }); res.end(String(e.message)); }
@@ -64,5 +70,8 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-if (require.main === module) server.listen(PORT, () => console.log(`condense50 on http://localhost:${PORT}`));
+if (require.main === module) {
+  server.listen(PORT, '127.0.0.1', () => console.log(`condense50 on http://localhost:${PORT}`)); // this machine only
+  setInterval(() => { if (Date.now() - lastSeen > IDLE_MS) process.exit(0); }, 30000).unref();
+}
 module.exports = { isPrivateIp };
