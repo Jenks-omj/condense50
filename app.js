@@ -34,13 +34,13 @@ async function analyze(url) {
 
 function rewriteUrls(css, from) {
   return css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (all, q, u) =>
-    u.startsWith('data:') ? all : `url("${px(new URL(u, from).href)}")`);
+    u.startsWith('data:') || !URL.canParse(u, from) ? all : `url("${px(new URL(u, from).href)}")`);
 }
 
 // Render a script-free copy of the page in a hidden frame to read its styles, and copy its web fonts into this page.
 async function sniffStyle(doc, base, title) {
   const clone = doc.cloneNode(true);
-  clone.querySelectorAll('script, noscript, iframe, img, picture, video, audio, base').forEach(e => e.remove());
+  clone.querySelectorAll('script, noscript, iframe, object, embed, img, picture, video, audio, base, meta[http-equiv], link:not([rel~="stylesheet"])').forEach(e => e.remove());
   clone.querySelectorAll('style').forEach(s => { s.textContent = rewriteUrls(s.textContent, base); });
   // shortcut: @import inside fetched CSS resolves against the proxy URL and is mostly lost; follow imports if a site needs it.
   await Promise.all([...clone.querySelectorAll('link[rel~="stylesheet"]')].map(async l => {

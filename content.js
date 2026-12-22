@@ -10,6 +10,8 @@
   const close = () => { host.remove(); removeEventListener('keydown', onKey, true); };
   const onKey = e => { if (e.key === 'Escape') close(); };
   addEventListener('keydown', onKey, true);
+  // Typing in the panel shouldn't set off the site's own keyboard shortcuts.
+  for (const t of ['keydown', 'keypress', 'keyup']) host.addEventListener(t, e => e.stopPropagation());
 
   const ui = C50.mount(host, { overlay: true, onClose: close });
   const meta = C50.extractMeta(document, location.href);

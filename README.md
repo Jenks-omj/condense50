@@ -57,7 +57,7 @@ Chrome may sometimes warn about developer-mode extensions; that's expected and s
 
 For working from this repo: paste an article URL instead of using the extension. Double-click **condense50.app**; it starts the tool in the background and opens it in your browser. Keep the app in this folder (you can drag it to the Dock for a shortcut). The background server quits on its own about 5 minutes after you close the tab.
 
-Needs Node.js (nodejs.org), no other dependencies. Without the app: `node server.js`, then open http://localhost:8050. `node test.js` runs the self-check.
+Needs Node.js 20 or newer (nodejs.org), no other dependencies. Without the app: `node server.js`, then open http://localhost:8050. `node test.js` runs the self-check.
 
 Some sites with bot protection (NYT, AP, NPR) refuse the local app's requests; the extension works on them.
 

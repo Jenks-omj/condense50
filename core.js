@@ -2,7 +2,7 @@
 // Shared by the local app (app.js) and the Chrome extension (content.js).
 // Guarded so the extension can inject it more than once into the same page.
 window.C50 ??= (() => {
-const clean = t => (t || '').replace(/\s+/g, ' ').trim();
+const clean = t => String(t || '').replace(/\s+/g, ' ').trim();
 const unquote = s => s.trim().replace(/^["']|["']$/g, '');
 const slugify = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'slide';
 const SIZES = [
@@ -76,7 +76,7 @@ function extractImages(doc, base, author = '') {
     if (img.closest('[class*="byline"], [class*="author"], [class*="contributor"], [class*="avatar"]')) continue; // headshots
     if (author && clean(img.alt) && author.includes(clean(img.alt))) continue; // headshot labelled with the writer's name
     const u = largest(img) || largest(img.closest('picture')?.querySelector('source') || img);
-    const qw = u && new URL(u, base).searchParams.get('width');
+    const qw = u && URL.canParse(u, base) && new URL(u, base).searchParams.get('width');
     if (u && !(qw && +qw < 300)) add(u); // ?width=180 means a thumbnail
   }
   // The share image last: it's often the lead photo again, sometimes with the site's logo burned in.
@@ -211,9 +211,10 @@ const PANEL_HTML = `
   <div class="grid ph" data-kind="quote" data-photo></div>
 </section>`;
 
-// Builds the panel inside host's shadow root (keeps page CSS out). onClose shows a Close button (extension).
+// Builds the panel inside host's shadow root (keeps page CSS out). Closed, so the article page can't reach
+// the canvases: they hold images the extension fetched from sites the page itself isn't allowed to read. onClose shows a Close button (extension).
 function mount(host, { overlay = false, onClose } = {}) {
-  const shadow = host.attachShadow({ mode: 'open' });
+  const shadow = host.attachShadow({ mode: 'closed' });
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(PANEL_CSS);
   shadow.adoptedStyleSheets = [sheet];
